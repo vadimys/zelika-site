@@ -3002,7 +3002,7 @@ ${pic ? `<a class="ev-sec-card" href="${vh}" data-ev-src="section-card" tabindex
 function eventModuleHtml(cur, lang) {
   const t = evTxt(lang);
   const e = safeEv(cur.ev, lang);
-  if (cur.phase === "ended") return `<div class="ev-ended" data-nosnippet><p>${nb(t.ended(e), lang)}</p></div>`;
+  if (cur.phase === "ended") return `<div class="ev-ended" data-nosnippet><p>${nb(t.ended(e), lang)} <a href="#zasady" class="ev-nw">${t.rulesLink}&nbsp;<span aria-hidden="true">&darr;</span></a></p></div>`;
   const acts = cur.phase === "soon"
     ? `<p class="ev-acts"><a class="btn btn-ghost ev-btn" href="#jak-kupic">${t.how}</a></p>`
     : `<p class="ev-acts"><a class="btn ev-btn" href="tel:+48571932161" data-ev-src="module">${t.order}</a><span class="ev-contact">${t.contact}</span></p>`;
@@ -3031,6 +3031,8 @@ const RULES = {
       `Imię osoby obdarowanej podane przy zakupie wykorzystujemy wyłącznie do przygotowania i obsługi bonu — więcej w <a href="/prywatnosc">Polityce prywatności</a>.`,
     ],
     note: "",
+    past: (e) => `Zasady zakończonej akcji „${e.name}”, ${rangeWords(e.starts_on, e.ends_on, "pl")} ${e.ends_on.slice(0, 4)}&nbsp;r.`,
+    pastNote: (e) => `Akcja zakończyła się ${dw(e.ends_on, "pl")}. Poniżej zasady w brzmieniu obowiązującym w czasie akcji — dotyczą bonów kupionych w czasie jej trwania.`,
   },
   uk: {
     h: (e) => `Правила акції «${e.name}», ${rangeWords(e.starts_on, e.ends_on, "uk")} ${e.ends_on.slice(0, 4)}&nbsp;р.`,
@@ -3046,6 +3048,8 @@ const RULES = {
       `Імʼя обдарованої особи, вказане при купівлі, використовуємо лише для підготовки й обслуговування бону — докладніше в <a href="/prywatnosc">Політиці конфіденційності</a> (польською).`,
     ],
     note: `Це переклад. Вирішальною є <a href="${VOUCHER_PATH}#zasady" hreflang="pl">польська версія правил</a>.`,
+    past: (e) => `Правила завершеної акції «${e.name}», ${rangeWords(e.starts_on, e.ends_on, "uk")} ${e.ends_on.slice(0, 4)}&nbsp;р.`,
+    pastNote: (e) => `Акція завершилася ${dw(e.ends_on, "uk")}. Нижче — правила в редакції, чинній під час акції; вони стосуються бонів, куплених, поки вона тривала.`,
   },
   en: {
     h: (e) => `${e.name} bonus rules, ${rangeWords(e.starts_on, e.ends_on, "en")} ${e.ends_on.slice(0, 4)}`,
@@ -3061,16 +3065,30 @@ const RULES = {
       `The recipient’s name given at purchase is used only to prepare and handle the voucher — see the <a href="/prywatnosc">Privacy Policy</a> (in Polish).`,
     ],
     note: `This is a translation. The <a href="${VOUCHER_PATH}#zasady" hreflang="pl">Polish version of the rules</a> is binding.`,
+    past: (e) => `${e.name} bonus rules, ${rangeWords(e.starts_on, e.ends_on, "en")} ${e.ends_on.slice(0, 4)} (offer ended)`,
+    pastNote: (e) => `The offer ended on ${dw(e.ends_on, "en")}. Below are the rules as they stood during the offer; they apply to vouchers bought while it ran.`,
   },
 };
 function rulesHtml(cur, lang, months) {
   const R = RULES[lang] || RULES.pl;
   const e = safeEv(cur.ev, lang);
   const m = monthsTxt(months, lang);
+  const list = `<ol>${R.items(e, m).map((li) => `<li>${nb(li, lang)}</li>`).join("")}</ol>
+${R.note ? `<p class="rules-note">${R.note}</p>` : ""}`;
+  // Po akcji (7 dni „ended”) zasady są zwinięte, z nagłówkiem w czasie przeszłym: „Akcja trwa…” i „dodajemy bonus”
+  // w czasie teraźniejszym byłyby prawdziwą informacją podaną w sposób mogący wprowadzać w błąd (UPNPR art. 5 ust. 2
+  // pkt 2, ust. 3 pkt 5), a kupujące w czasie akcji nadal znajdą swoje zasady (#zasady). Treść pod summary — data-nosnippet
+  // (Google nie weźmie „Akcja trwa…” do opisu w wynikach).
+  if (cur.phase === "ended") {
+    return `<details class="bon-rules ended" id="zasady">
+<summary>${nb(R.past(e), lang)}</summary>
+<div data-nosnippet><p class="rules-past">${nb(R.pastNote(e), lang)}</p>
+${list}</div>
+</details>`;
+  }
   return `<section class="bon-rules" id="zasady">
 <h2>${nb(R.h(e), lang)}</h2>
-<ol>${R.items(e, m).map((li) => `<li>${nb(li, lang)}</li>`).join("")}</ol>
-${R.note ? `<p class="rules-note">${R.note}</p>` : ""}
+${list}
 </section>`;
 }
 
@@ -3087,6 +3105,9 @@ const BON_TXT = {
     h2amount: "Kwota albo konkretny zabieg",
     amountsIntro: "Najczęściej wybierane wartości:",
     amountsMore: (min) => `Możesz też wybrać dowolną kwotę od ${min}&nbsp;zł albo konkretny zabieg z <a href="/#services">cennika</a> — wtedy na bonie wpiszemy jego nazwę.`,
+    // UPNPR art. 6 ust. 4 pkt 5: w propozycji nabycia produktu (art. 2 pkt 6) — informacja o prawie odstąpienia przy zakupie
+    // na odległość (UPK art. 27, bieg od dnia zawarcia — art. 28 pkt 2). W studiu takiego prawa nie ma.
+    odst: "Kupujesz bon na odległość — na Instagramie, SMS-em, e-mailem albo przez telefon? Możesz odstąpić od umowy w ciągu 14 dni od dnia jej zawarcia, bez podawania przyczyny. Zasady odstąpienia i wzór formularza wyślemy Ci razem z podsumowaniem zamówienia, zanim je potwierdzisz.",
     h2buy: "Jak kupić bon",
     buy: [
       `<strong>Wybierz kwotę lub zabieg</strong> i zadzwoń (<a href="tel:+48571932161">571&nbsp;932&nbsp;161</a>), napisz na <a href="https://www.instagram.com/annazelika" rel="noopener">Instagramie</a> albo zapytaj w studiu.`,
@@ -3104,7 +3125,7 @@ const BON_TXT = {
     h2rules: "Najważniejsze zasady",
     rules: (m) => [
       `Bon jest ważny <strong>${m} od zakupu</strong> (na życzenie dłużej) — dokładna data jest wydrukowana na bonie.`,
-      "Bon nie podlega wymianie na gotówkę.",
+      "Bon nie podlega wymianie na gotówkę (nie ogranicza to prawa odstąpienia od umowy przy zakupie na odległość).",
       `Ceny usług są takie same jak w <a href="/#services">cenniku</a> — bon jest formą płatności.`,
       "Nie zdążysz z wizytą przed końcem ważności? Odezwij się do nas wcześniej.",
     ],
@@ -3123,6 +3144,7 @@ const BON_TXT = {
     h2amount: "Сума або конкретна процедура",
     amountsIntro: "Найчастіше обирають:",
     amountsMore: (min) => `Можна обрати й будь-яку суму від ${min}&nbsp;zł або конкретну процедуру з <a href="/uk/#services">прайсу</a> — тоді на боні впишемо її назву.`,
+    odst: "Купуєте бон дистанційно — в Instagram, через SMS, e-mail чи телефоном? Від договору можна відмовитися протягом 14 днів з дня його укладення без пояснення причин. Умови відмови та зразок заяви про відмову надішлемо разом із підсумком замовлення — ще до того, як ви його підтвердите.",
     h2buy: "Як купити бон",
     buy: [
       `<strong>Оберіть суму чи процедуру</strong> й зателефонуйте (<a href="tel:+48571932161">571&nbsp;932&nbsp;161</a>), напишіть в <a href="https://www.instagram.com/annazelika" rel="noopener">Instagram</a> або запитайте в студії.`,
@@ -3140,7 +3162,7 @@ const BON_TXT = {
     h2rules: "Головні правила",
     rules: (m) => [
       `Бон діє <strong>${m} від купівлі</strong> (за бажанням довше) — точну дату надруковано на боні.`,
-      "Бон не обмінюється на готівку.",
+      "Бон не обмінюється на готівку (це не обмежує права відмовитися від договору, укладеного дистанційно).",
       `Ціни послуг — такі самі, як у <a href="/uk/#services">прайсі</a>: бон — це спосіб оплати.`,
       "Не встигаєте на візит до кінця строку? Напишіть нам заздалегідь.",
     ],
@@ -3159,6 +3181,7 @@ const BON_TXT = {
     h2amount: "An amount or a specific treatment",
     amountsIntro: "Most popular values:",
     amountsMore: (min) => `You can also choose any amount from ${min}&nbsp;zł or a specific treatment from the <a href="/en/#services">price list</a> — we will print its name on the voucher.`,
+    odst: "Buying remotely — via Instagram, text message, email or phone? You can withdraw from the contract within 14 days of the day it is concluded, without giving any reason. We’ll send you the withdrawal terms and a model withdrawal form with your order summary, before you confirm the order.",
     h2buy: "How to buy a voucher",
     buy: [
       `<strong>Choose an amount or a treatment</strong> and call (<a href="tel:+48571932161">571&nbsp;932&nbsp;161</a>), message us on <a href="https://www.instagram.com/annazelika" rel="noopener">Instagram</a> or ask in the studio.`,
@@ -3176,7 +3199,7 @@ const BON_TXT = {
     h2rules: "Key rules",
     rules: (m) => [
       `The voucher is valid for <strong>${m} from purchase</strong> (longer on request) — the exact date is printed on it.`,
-      "The voucher cannot be exchanged for cash.",
+      "The voucher cannot be exchanged for cash (this does not limit your right to withdraw from a remote purchase).",
       `Treatment prices are the same as in the <a href="/en/#services">price list</a> — the voucher is a way to pay.`,
       "Can’t make it before the voucher expires? Let us know in advance.",
     ],
@@ -3231,6 +3254,16 @@ const VOUCHER_CSS = `
 .bon-rules{margin-top:2.4em;padding-top:1.2em;border-top:1px solid var(--line-gold);font-size:.92rem}
 .bon-rules h2{font-size:1.35rem;font-variant-numeric:lining-nums}
 .bon-rules .rules-note{color:var(--muted);font-style:italic}
+/* po akcji: zasady zwinięte (details), nagłówek ze strzałką (#7c5e22 — kontrast jak .ev-eye); treść — szara notka i lista */
+.bon-rules.ended summary{cursor:pointer;font-family:var(--serif);font-size:1.2rem;font-weight:500;line-height:1.3;color:var(--green);font-variant-numeric:lining-nums;display:block;padding:10px 0 10px 1.1em;text-indent:-1.1em;list-style:none} /* block, nie flex: spany nazwy (ev-nw) zostają w jednym wierszu; wiszące wcięcie pod strzałką */
+.bon-rules.ended summary::-webkit-details-marker{display:none}
+.bon-rules.ended summary::before{content:"›";content:"›"/"";display:inline-block;width:1.1em;text-indent:0;transition:transform .15s;color:#7c5e22}
+.bon-rules.ended summary:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.25em}
+@media(prefers-reduced-motion:reduce){.bon-rules.ended summary::before{transition:none}}
+.bon-rules.ended[open] summary::before{transform:rotate(90deg)}
+.bon-rules.ended summary:focus-visible{outline:2px solid #1f5e30;outline-offset:3px}
+.bon-rules .rules-past{color:var(--muted)}
+.bon-odst{font-size:.92rem;line-height:1.6;color:var(--muted);text-wrap:pretty}
 .bon .cta-btns{margin-top:.4em}
 `;
 
@@ -3252,7 +3285,7 @@ async function renderVoucherPage(api, lang) {
   const evCap = evPic && cur.phase === "soon" ? `<figcaption>${nb(evTxt(lang).cap(safeEv(cur.ev, lang)), lang)}</figcaption>` : "";
   const figure = evPic
     ? `<figure class="bon-card ev-theme-${cur.ev.theme}">${evPic}${evCap}</figure>`
-    : `<figure class="bon-card"><picture><source type="image/webp" srcset="/img/bon-podarunkowy.webp"><img src="/img/bon-podarunkowy.jpg" width="1200" height="811" alt="${esc(t.alt)}"></picture></figure>`;
+    : `<figure class="bon-card"><picture><source type="image/webp" srcset="/img/bon-podarunkowy-v2.webp"><img src="/img/bon-podarunkowy-v2.jpg" width="1200" height="811" alt="${esc(t.alt)}"></picture></figure>`;
   const crumbLd = {
     "@context": "https://schema.org", "@type": "BreadcrumbList",
     itemListElement: [
@@ -3270,6 +3303,7 @@ ${figure}
 <p>${t.amountsIntro}</p>
 <ul class="bon-amounts">${terms.amounts.map((a) => `<li>${a}&nbsp;zł</li>`).join("")}</ul>
 <p>${t.amountsMore(terms.min_value)}</p>
+<p class="bon-odst">${nb(t.odst, lang)}</p>
 <h2 id="jak-kupic">${t.h2buy}</h2>
 <ol>${li(t.buy)}</ol>
 <h2>${t.h2use}</h2>
@@ -3287,7 +3321,7 @@ ${cur ? rulesHtml(cur, lang, terms.valid_months) : ""}
       description: t.desc(months),
       canonical,
       alternates: hreflangFor(VOUCHER_PATH),
-      ogImage: SITE + "/img/bon-podarunkowy.jpg",
+      ogImage: SITE + "/img/bon-podarunkowy-v2.jpg", // v2: „Dla Kasi” (dopełniacz); /img bez wersji w adresie — nowa nazwa pliku
       jsonld: crumbLd,
       body,
       header: {
