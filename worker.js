@@ -2198,9 +2198,10 @@ const FOOT = {
   uk: { line: "Перманентний макіяж &middot; Брови &middot; Вії", city: "Велюнь", priv: "Політика конфіденційності", bon: "Подарунковий бон" },
   en: { line: "Permanent makeup &middot; Brows &middot; Lashes", city: "Wieluń", priv: "Privacy policy", bon: "Gift voucher" },
 };
-function footerHtml(lang) {
+// Rok przy © — z daty w Warszawie (1 stycznia zmienia się sam). Szablony layout() nie znają env, więc biorą dzisiejszy.
+function footerHtml(lang, year = warsawToday().slice(0, 4)) {
   const f = FOOT[lang] || FOOT.pl;
-  return `<footer class="site"><div class="container"><a href="${href(lang, "/")}" class="brand" aria-label="Zelika — Home"><svg class="mark" viewBox="67.02 42.13 276.81 155.47"><use href="/logo.svg#zmark"/></svg><span class="tag">Brows &amp; More</span></a><p class="fline">Anna Zelinska &middot; ${f.line} <span class="fdot">|</span> ${f.city} <span class="fdot">&middot;</span> &copy; 2026 <span class="fdot">&middot;</span> <a href="${href(lang, "/bon-podarunkowy")}">${f.bon}</a> <span class="fdot">&middot;</span> <a href="/prywatnosc">${f.priv}</a> <span class="fdot">&middot;</span> <a href="#" data-cookies>Cookies</a></p></div></footer>`;
+  return `<footer class="site"><div class="container"><a href="${href(lang, "/")}" class="brand" aria-label="Zelika — Home"><svg class="mark" viewBox="67.02 42.13 276.81 155.47"><use href="/logo.svg#zmark"/></svg><span class="tag">Brows &amp; More</span></a><p class="fline">Anna Zelinska &middot; ${f.line} <span class="fdot">|</span> ${f.city} <span class="fdot">&middot;</span> &copy; ${year} <span class="fdot">&middot;</span> <a href="${href(lang, "/bon-podarunkowy")}">${f.bon}</a> <span class="fdot">&middot;</span> <a href="/prywatnosc">${f.priv}</a> <span class="fdot">&middot;</span> <a href="#" data-cookies>Cookies</a></p></div></footer>`;
 }
 const SHELL_CSS = `
 header.nav{position:sticky;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:12px 40px;background:rgba(244,241,231,.92);backdrop-filter:blur(14px);border-bottom:1px solid var(--line,#e6e1d3);transition:.45s ease}
@@ -2386,7 +2387,7 @@ async function localizedPage(request, env, api, lang, pageKey) {
     .on("footer", { element(e) { e.remove(); } })
     .on("body", { element(e) {
       e.prepend(headerHtml(lang, { home, current, pl: page.pl }), { html: true });
-      e.append(footerHtml(lang), { html: true });
+      e.append(footerHtml(lang, api.today().slice(0, 4)), { html: true });
     } })
     .on("img[src]", { element(e) { const s = e.getAttribute("src"); if (s && !/^(https?:|\/|data:)/.test(s)) e.setAttribute("src", "/" + s); } })
     .on("script[src]", { element(e) { const s = e.getAttribute("src"); if (s && !/^(https?:|\/)/.test(s)) e.setAttribute("src", "/" + s); } })
