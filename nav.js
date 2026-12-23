@@ -106,5 +106,31 @@
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
+
+    // Розділ із меню іншої сторінки («Kontakt» → /#contact). Прокрутка плавна, тож її кінець браузер рахує наперед,
+    // ще із запасними шрифтами; справжні вкорочують текст вище — і заголовок розділу проскакував під шапку.
+    // Тримаємо розділ на місці, доки сторінка складається: до першого дотику, коліщатка, клавіші чи натискання,
+    // найдовше 10 с. Якщо розділ раптом далі ніж за екран, а телефон не повертали (ширина вікна та сама), — людина
+    // пішла звідси інакше: рядок стану iPhone, програма читання з екрана. Тоді теж відпускаємо.
+    // Без плавності: Safari скасовує плавну прокрутку, якщо посеред неї змінилась висота сторінки.
+    // Оновлення сторінки й «Назад» не чіпаємо: там браузер сам повертає місце, де людина була.
+    var goal = document.getElementById(location.hash.slice(1));
+    var entry = performance.getEntriesByType("navigation")[0];
+    if (goal && entry && entry.type === "navigate" && typeof window.ResizeObserver === "function") {
+      var heldAt = 0; // ширина вікна, за якої востаннє поставили розділ на місце
+      var release = function () {
+        hold.disconnect();
+      };
+      var hold = new ResizeObserver(function () {
+        if (heldAt === window.innerWidth && Math.abs(goal.getBoundingClientRect().top) > window.innerHeight) return release();
+        heldAt = window.innerWidth;
+        goal.scrollIntoView({ behavior: "instant" });
+      });
+      ["pointerdown", "wheel", "keydown", "click"].forEach(function (type) {
+        window.addEventListener(type, release, { once: true, passive: true });
+      });
+      setTimeout(release, 10000);
+      hold.observe(document.body);
+    }
   }
 })();
