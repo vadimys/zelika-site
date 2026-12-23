@@ -2297,6 +2297,8 @@ footer.site .fline{color:var(--muted,#6e7365);font-size:.8rem;letter-spacing:.04
 footer.site .fdot{color:var(--gold,#a9863c);margin:0 9px}
 footer.site .fline a{color:var(--muted,#6e7365);text-decoration:none;border-bottom:1px solid var(--line-gold,#d8cba8);padding-bottom:1px;transition:.3s}
 footer.site .fline a:hover{color:var(--green,#1f5e30);border-color:var(--green,#1f5e30)}
+/* miejsce pod panel „Umów wizytę” (.sticky-cta) — zasłaniał linki stopki; rem, bo panel rośnie z tekstem */
+@media(max-width:920px){.nav.home~footer.site{padding-bottom:7.4rem}}
 @media(max-width:920px){
 header.nav .nav-links{position:absolute;top:100%;left:0;right:0;flex-direction:column;align-items:stretch;gap:0;background:rgba(244,241,231,.98);backdrop-filter:blur(14px);border-bottom:1px solid var(--line,#e6e1d3);box-shadow:0 20px 44px -20px rgba(31,94,48,.35);padding:4px 22px 16px;display:none}
 header.nav .nav-links.open{display:flex}
