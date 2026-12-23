@@ -66,7 +66,9 @@
 
   function setConsent(v) {
     try { localStorage.setItem("zconsent", v); } catch (e) {}
-    if (v === "granted") gtag("consent", "update", GRANT);
+    // Odmowa też idzie do tagu — inaczej po wycofaniu zgody („Cookies" w stopce)
+    // na otwartej stronie tag działałby dalej ze zgodą, aż do przeładowania.
+    gtag("consent", "update", v === "granted" ? GRANT : DENY);
     var bar = document.getElementById("zconsent-bar");
     if (bar) bar.remove();
     if (ro) { ro.disconnect(); ro = null; }
