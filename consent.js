@@ -64,11 +64,43 @@
   }
   function onResize() { publishHeight(document.getElementById("zconsent-bar")); }
 
+  // Po odmowie tag przestaje używać swoich plików cookie, ale ich nie usuwa — robi to strona.
+  // Tag zapisuje je na najwyższej możliwej domenie, stąd kasowanie na bieżącej i na nadrzędnych.
+  function clearGoogleCookies() {
+    try {
+      var host = location.hostname.split("."), domains = [""];
+      for (var i = 0; i < host.length - 1; i++) domains.push("; domain=" + host.slice(i).join("."));
+      document.cookie.split("; ").forEach(function (pair) {
+        var name = pair.split("=")[0];
+        if (!/^_(ga|gac|gcl)(_|$)/.test(name)) return;
+        domains.forEach(function (d) { document.cookie = name + "=; path=/; max-age=0" + d; });
+      });
+      localStorage.removeItem("_gcl_ls");
+    } catch (e) {}
+  }
+
+  // Odmowa też idzie do tagu — inaczej po wycofaniu zgody („Cookies" w stopce)
+  // na otwartej stronie tag działałby dalej ze zgodą, aż do przeładowania.
+  function deny() {
+    gtag("consent", "update", DENY);
+    // Tag, który dopiero się ładuje, odtworzyłby z kolejki wcześniejszą zgodę.
+    try { dataLayer.forEach(function (cmd) { if (cmd && cmd[2] === GRANT) cmd[2] = DENY; }); } catch (e) {}
+    clearGoogleCookies();
+  }
+
+  // Zapisana odmowa działa też przy otwarciu strony, po „Wstecz" do strony otwartej
+  // przed odmową i w innych kartach — stamtąd tag zapisałby pliki od nowa.
+  function denied() {
+    try { return localStorage.getItem("zconsent") === "denied"; } catch (e) { return false; }
+  }
+  if (denied()) clearGoogleCookies();
+  window.addEventListener("pageshow", function (e) { if (e.persisted && denied()) deny(); });
+  window.addEventListener("storage", function (e) { if (e.key === "zconsent" && denied()) deny(); });
+
   function setConsent(v) {
     try { localStorage.setItem("zconsent", v); } catch (e) {}
-    // Odmowa też idzie do tagu — inaczej po wycofaniu zgody („Cookies" w stopce)
-    // na otwartej stronie tag działałby dalej ze zgodą, aż do przeładowania.
-    gtag("consent", "update", v === "granted" ? GRANT : DENY);
+    if (v === "granted") gtag("consent", "update", GRANT);
+    else deny();
     var bar = document.getElementById("zconsent-bar");
     if (bar) bar.remove();
     if (ro) { ro.disconnect(); ro = null; }
