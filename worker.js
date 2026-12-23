@@ -2287,6 +2287,15 @@ header.nav .nav-links{gap:20px}
 header.nav .nav-links a{letter-spacing:.14em}
 header.nav .nav-cta{padding:10px 16px!important}
 }
+/* 921–1040: z pełnymi odstępami menu nie mieściło się obok logo i języków (najdłuższe — ukraińskie, i to zanim wczytają
+   się czcionki), więc podstrona robiła się szersza od okna. Odstępy rosną razem z oknem: --s od 0 do 8px. */
+@media(min-width:921px) and (max-width:1040px){
+header.nav{--s:calc((100vw - 921px)/15)}
+header.nav,header.nav.home,header.nav.home.scrolled{padding-left:calc(24px + 2*var(--s));padding-right:calc(24px + 2*var(--s))}
+header.nav .nav-links{gap:calc(12px + var(--s))}
+header.nav .nav-links a{letter-spacing:calc(.08em + .09*var(--s))}
+header.nav .nav-cta{padding:10px calc(12px + var(--s)/2)!important}
+}
 @media(min-width:1101px){.ev-stub a{padding:13px 18px 14px}.ev-stub .ev-stub-v{font-size:1.25rem}}
 @media(min-width:921px) and (max-width:1100px){.ev-stub a{padding:10px 13px 11px}.ev-stub .ev-stub-v{font-size:1rem}.ev-stub .ev-stub-k{letter-spacing:.1em}}
 @media(max-width:920px){
