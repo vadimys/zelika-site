@@ -419,6 +419,9 @@ function makeApi(env, ctx) {
   let cacheP = null;
   const openCache = () => cacheP || (cacheP = caches.open(LASTGOOD_CACHE).catch(() => null));
   const marker = () => new Response("1", { headers: { "Cache-Control": `max-age=${API_DOWN_TTL}` } });
+  // Znacznik „down” jednej ścieżki. Dodatek na stronie głównej (patient) ma własny: przez wspólny jego awaria dawałaby
+  // na 60 s 503 na /porady i w sitemap.
+  const downKey = (path, spec) => DOWN_ALL_KEY + (spec.patient ? "/extra" : "") + path;
 
   // Jedno zapytanie do originu. Zapisuje kopię / znaczniki. Zwraca
   // { ok, data } | { gone: true } | { invalid: data } | {}.
@@ -463,7 +466,7 @@ function makeApi(env, ctx) {
       console.warn(`api ${path}: ${e && e.name ? e.name : e}`);
     }
     if (cache) {
-      const k = !spec.ownDown && (!status || UNREACHABLE(status)) ? DOWN_ALL_KEY : DOWN_ALL_KEY + path;
+      const k = !spec.ownDown && (!status || UNREACHABLE(status)) ? DOWN_ALL_KEY : downKey(path, spec);
       await save(cache.put(k, marker()));
     }
     return {};
@@ -478,7 +481,7 @@ function makeApi(env, ctx) {
         const [c, d1, d2] = await Promise.all([
           cache.match(LASTGOOD_KEY + path),
           cache.match(DOWN_ALL_KEY),
-          cache.match(DOWN_ALL_KEY + path),
+          cache.match(downKey(path, spec)),
         ]);
         down = !!(d1 || d2);
         if (c) copy = { data: await c.json(), at: Number(c.headers.get("X-Fetched-At")) || 0 };
@@ -499,7 +502,10 @@ function makeApi(env, ctx) {
       later(fromOrigin(path, spec, cache, true)); // nie blokujemy strony — kopia na następne żądania
       return { data: null, source: "none" };
     }
-    const o = await fromOrigin(path, spec, cache, false);
+    const job = fromOrigin(path, spec, cache, !!spec.patient);
+    // patient — strona czeka tyle co zwykle, ale wolne pobranie trwa dalej w tle i zostawia kopię na następne żądania
+    if (spec.patient) later(job);
+    const o = await (spec.patient ? Promise.race([job, new Promise((done) => setTimeout(done, API_TIMEOUT_MS, {}))]) : job);
     if (o.ok) return { data: o.data, source: "live" };
     if (o.gone) return { data: null, notFound: true, source: "live" };
     if (o.invalid) return { data: o.invalid, source: "live" };
@@ -526,8 +532,12 @@ function makeApi(env, ctx) {
     // pobranie do końca, żeby kopia listy zapisała się, nawet gdy strona poszła już z kopii wpisu.
     // Awaria takiego odczytu (nikt na niego nie czeka) oznacza tylko /api/posts (ownDown), a nie
     // cały origin — inaczej udany artykuł mógłby na 60 s dać 503 innym artykułom bez kopii w colo.
-    posts: ({ early = false } = {}) => {
-      const p = get("/api/posts", { ttls: LIST_TTLS, ownDown: early, valid: (d) => isObj(d) && Array.isArray(d.posts) });
+    // extra — lista jest na stronie tylko dodatkiem (karty na głównej): czekamy na nią równolegle z cennikiem,
+    // a jej powolność ani awaria nie szkodzi innym stronom (patient: downKey i load).
+    posts: ({ early = false, extra = false } = {}) => {
+      const p = get("/api/posts", {
+        ttls: LIST_TTLS, ownDown: early || extra, patient: extra, valid: (d) => isObj(d) && Array.isArray(d.posts),
+      });
       if (early) later(p);
       return p;
     },
@@ -1479,6 +1489,20 @@ function relatedHtml(posts) {
   return `<section class="related"><h2>Przeczytaj też</h2><div class="related-grid">${cards}</div></section>`;
 }
 
+// „Porady i inspiracje” na stronie głównej: trzy najnowsze wpisy (style .ptease-* — index.html).
+function teaserHtml(posts) {
+  return posts
+    .map((p) => {
+      const img = pageImgSrc(p.image);
+      return (
+        `<a class="ptease-card" href="/porady/${esc(encodeURIComponent(p.slug))}">` +
+        (img ? imgHtml(img, ` alt="${esc(str(p.image_alt) || p.title)}" loading="lazy"`) : "") +
+        `<div class="ptease-body"><h3>${esc(p.title)}</h3><p>${esc(excerpt(p, 120))}</p></div></a>`
+      );
+    })
+    .join("\n");
+}
+
 function pageCtaHtml(booksy) {
   return `<div class="cta">
 <p class="cta-h">Umów wizytę</p>
@@ -2354,11 +2378,12 @@ async function localizedPage(request, env, api, lang, pageKey) {
   // odzwierciedla, a 304 zostawiłby w przeglądarce stare ceny / stare adresy skryptów.
   const assetHeaders = new Headers(request.headers);
   for (const h of ["if-none-match", "if-modified-since", "range", "if-range"]) assetHeaders.delete(h);
-  const [res, contentRes, pagesRes] = await Promise.all([
+  const [res, contentRes, pagesRes, postsRes] = await Promise.all([
     env.ASSETS.fetch(new Request(u.toString(), { headers: assetHeaders })),
     withData ? api.content() : null,
     // linki „Więcej o zabiegu” — dodatek: lista stron czytana bez czekania na origin
     pageKey === "home" ? api.pages({ soft: true }) : null,
+    pageKey === "home" ? api.posts({ extra: true }) : null,
   ]);
   const content = contentRes && contentRes.data;
   const cat = withData ? buildCatalogue(content) : null;
@@ -2469,6 +2494,12 @@ async function localizedPage(request, env, api, lang, pageKey) {
         .on("#efekty", { element(e) { e.removeAttribute("hidden"); } })
         .on("#ba-wrap", { element(e) { e.setInnerContent(baHtml(pairs, lang), { html: true }); } });
     }
+    // Karty porad od razu w HTML: dorysowywane w przeglądarce wydłużały stronę w trakcie przewijania i „Kontakt”
+    // z menu podstron zatrzymywał się właśnie na nich. Bez porad (pusta lista albo awaria i brak kopii) sekcji nie ma.
+    const tips = postsOf(postsRes).filter((p) => p && p.slug && p.title).slice(0, 3);
+    rw = tips.length
+      ? rw.on("#porady-teaser", { element(e) { e.setInnerContent(teaserHtml(tips), { html: true }); } })
+      : rw.on("#porady", { element(e) { e.remove(); } });
     // Cennik renderowany na serwerze (Google/AI widzą aktualne ceny bez JS).
     if (cat) {
       rw = rw.on(".svc-cats", { element(e) { e.setInnerContent(cennikHtml(cat, lang, pageFor), { html: true }); } });
