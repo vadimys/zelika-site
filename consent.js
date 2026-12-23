@@ -74,15 +74,41 @@
     publishHeight(null);
   }
 
+  // Baner w języku strony (html[lang] ustawia worker) — ta sama treść w trzech wersjach.
+  var TEXT = {
+    pl: {
+      label: "Zgoda na pliki cookie",
+      info: "Używamy plików cookie do analityki i reklam — tylko za Twoją zgodą. Szczegóły w",
+      policy: "Polityce prywatności",
+      accept: "Akceptuję",
+      reject: "Odrzucam",
+    },
+    uk: {
+      label: "Згода на файли cookie",
+      info: "Використовуємо cookie для аналітики й реклами — лише з вашої згоди. Деталі в",
+      policy: "Політиці конфіденційності",
+      accept: "Приймаю",
+      reject: "Відхиляю",
+    },
+    en: {
+      label: "Cookie consent",
+      info: "We use cookies for analytics and advertising — only with your consent. Details in the",
+      policy: "Privacy Policy",
+      accept: "Accept",
+      reject: "Reject",
+    },
+  };
+
   function showBanner() {
     if (document.getElementById("zconsent-bar")) return;
+    var t = TEXT[document.documentElement.lang] || TEXT.pl;
     var bar = document.createElement("div");
     bar.id = "zconsent-bar";
     bar.setAttribute("role", "region");
-    bar.setAttribute("aria-label", "Zgoda na pliki cookie");
+    bar.setAttribute("aria-label", t.label);
     bar.innerHTML =
-      '<div class="zc-txt">Używamy plików cookie do analityki i reklam — tylko za Twoją zgodą. Szczegóły w <a href="/prywatnosc" style="color:#1f5e30;text-decoration:underline">Polityce prywatności</a>.</div>' +
-      '<div class="zc-btns"><button type="button" class="zc-acc">Akceptuję</button><button type="button" class="zc-rej">Odrzucam</button></div>';
+      '<div class="zc-txt">' + t.info + ' <a href="/prywatnosc" style="color:#1f5e30;text-decoration:underline">' + t.policy + "</a>.</div>" +
+      '<div class="zc-btns"><button type="button" class="zc-acc">' + t.accept + '</button><button type="button" class="zc-rej">' + t.reject + "</button></div>";
     document.body.appendChild(bar);
     bar.querySelector(".zc-acc").addEventListener("click", function () { setConsent("granted"); });
     bar.querySelector(".zc-rej").addEventListener("click", function () { setConsent("denied"); });
