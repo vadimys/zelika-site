@@ -4,6 +4,7 @@
 // publikacja, jedno źródło prawdy w bocie. Tak samo strony usług /<slug> (/api/pages,
 // tylko PL) i zdjęcia z bota /media/<id>.jpg. Reszta ścieżek → statyka (env.ASSETS).
 // Nagłówek i integracja Booksy — spójne ze stroną główną (ten sam widget-overlay).
+import { decorFor, dress } from "./decor.js";
 
 const SITE = "https://zelika.pl";
 const BOOKSY = "https://booksy.com/pl-pl/334211_zelika-pmu-makijaz-permanentny-wielun_brwi-i-rzesy_25323_wielun";
@@ -511,11 +512,13 @@ function makeApi(env, ctx) {
   };
   const isObj = (d) => d != null && typeof d === "object";
   return {
-    // soft — без czekania na origin (pasek wydarzenia na blogu): kopia albo nic, pobranie w tle
+    // soft — bez czekania na origin (pasek wydarzenia na blogu, dekoracje): kopia albo nic, pobranie w tle.
+    // Awaria takiego odczytu oznacza tylko /api/content (ownDown) — z tego samego powodu co w posts niżej.
     content: ({ soft = false } = {}) =>
       get("/api/content", {
         ttls: LIST_TTLS,
         soft,
+        ownDown: soft,
         valid: (d) => isObj(d) && Array.isArray(d.cennik_items) && d.cennik_items.length > 0,
       }),
     today: () => warsawToday(env),
@@ -546,7 +549,7 @@ const postsOf = (res) => (res && res.data && Array.isArray(res.data.posts) ? res
 // Slug: małe litery, cyfry, „-” (jak slugify bota). Nazwy zajęte przez istniejące
 // trasy/katalogi nigdy nie są stroną usługi (nie zasłaniamy ich).
 const PAGE_SLUG_RE = /^[a-z0-9-]{1,120}$/;
-const RESERVED_SLUGS = new Set(["uk", "en", "porady", "quiz", "prywatnosc", "media", "img", "index", "sitemap", "robots", "llms", "api", "zapis", "bon-podarunkowy"]);
+const RESERVED_SLUGS = new Set(["uk", "en", "porady", "quiz", "prywatnosc", "media", "img", "index", "sitemap", "robots", "llms", "api", "zapis", "bon-podarunkowy", "decor"]);
 const isPageSlug = (s) => typeof s === "string" && PAGE_SLUG_RE.test(s) && !RESERVED_SLUGS.has(s);
 // Opublikowane strony z listy (pomijamy wpisy bez slug/tytułu i powtórzone slugi).
 function pagesOf(res) {
@@ -3463,7 +3466,8 @@ function versionedUrl(u, v) {
   if (/[?&]v=/.test(base)) return null;
   return base + (base.includes("?") ? "&" : "?") + "v=" + v + (i < 0 ? "" : u.slice(i));
 }
-function versionAssets(res, v) {
+// decor — gotowe wstawki dekoracji noworocznych (decor.js) albo null; jadą tym samym, ostatnim przejściem.
+function versionAssets(res, v, decor) {
   if (!res.body || !/^text\/html/i.test(res.headers.get("Content-Type") || "")) return res;
   const attr = (name) => ({
     element(e) {
@@ -3471,27 +3475,44 @@ function versionAssets(res, v) {
       if (t) e.setAttribute(name, t);
     },
   });
-  return new HTMLRewriter()
+  const base = () => new HTMLRewriter()
     .on("script[src]", attr("src"))
     .on('link[href][rel~="stylesheet"]', attr("href"))
-    .on('link[href][rel~="preload"]', attr("href"))
-    .transform(res);
+    .on('link[href][rel~="preload"]', attr("href"));
+  let rw = base();
+  if (decor) {
+    try {
+      rw = dress(rw, decor);
+    } catch (e) { // np. selektor, którego HTMLRewriter nie zna: strona bez ozdób, ale działa
+      console.warn(`decor: ${e && e.message}`);
+      rw = base();
+    }
+  }
+  const out = rw.transform(res);
+  if (!decor || !decor.preview) return out;
+  // ?decor=ny ogląda tylko ten, kto zna adres: bez kopii w cache i bez indeksowania
+  const own = new Response(out.body, out);
+  own.headers.set("Cache-Control", "no-store");
+  own.headers.set("X-Robots-Tag", "noindex");
+  return own;
 }
 
 export default {
   async fetch(request, env, ctx) {
-    const res = await site.route(request, env, ctx);
+    const api = makeApi(env, ctx);
+    const res = await site.route(request, env, ctx, api);
     // 503 = brak danych z bota (zimny cache tego data center + origin nie zdążył) — colo do logów,
     // żeby przyczynę (log „api …” obok) było widać bez szukania po telemetrii
     if (res.status === 503) {
       console.warn(`503 ${new URL(request.url).pathname} colo=${(request.cf && request.cf.colo) || "?"}`);
     }
-    return versionAssets(res, assetVersion(env));
+    const v = assetVersion(env);
+    return versionAssets(res, v, await decorFor(request, res, api, v));
   },
 };
 
 const site = {
-  async route(request, env, ctx) {
+  async route(request, env, ctx, api) {
     const url = new URL(request.url);
     // www → apex: przed całym routingiem (strony, robots, sitemap, llms, /media; zdjęcia i
     // JS/CSS/ikony serwuje warstwa assets bez workera — patrz run_worker_first)
@@ -3503,7 +3524,6 @@ const site = {
     if (canon) return redirect301(new URL(canon + url.search, url).toString());
 
     const path = url.pathname.replace(/\/+$/, "") || "/";
-    const api = makeApi(env, ctx);
 
     if (path === "/zapis") return bookingRedirect(request, url);
     if (path === VOUCHER_PATH) return renderVoucherPage(api, "pl");

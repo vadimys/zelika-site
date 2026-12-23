@@ -1,4 +1,6 @@
 /worker.js
+/decor.js
+/tools
 /wrangler.jsonc
 /wrangler.toml
 /README.md
