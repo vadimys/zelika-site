@@ -35,6 +35,19 @@ ul{padding-left:1.2em}
 table{width:100%;border-collapse:collapse;margin:.5em 0 1em;font-size:.92rem}
 th,td{text-align:left;padding:8px 10px;border:1px solid var(--line);vertical-align:top}
 th{background:var(--bg-card);color:var(--green)}
+/* wąski telefon: trzy kolumny z długimi słowami nie mieszczą się — każda sytuacja to osobny blok, a nagłówki kolumn stoją nad treścią
+   (25em = 400px, a przy większym tekście w ustawieniach przeglądarki — odpowiednio więcej) */
+@media(max-width:25em){
+table,tbody,tr,td{display:block}
+tr{border:1px solid var(--line);margin-bottom:14px}
+tr:first-child{display:none}
+td{border:0;padding:8px 14px}
+td:first-child{background:var(--bg-card);border-bottom:1px solid var(--line)}
+td::before{display:block;color:var(--green);font-weight:500}
+td:nth-child(1)::before{content:"Sytuacja"}
+td:nth-child(2)::before{content:"Dane"}
+td:nth-child(3)::before{content:"Cel"}
+}
 /* footer — уніфікований каркас у worker.js (SHELL_CSS) */
 </style>
 </head>
